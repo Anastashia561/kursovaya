@@ -526,6 +526,7 @@ def main():
         ("security", "auth-service", "security", "security-service", 8081),
         ("security", "gateway-service", "external", "external-service", 8443),
         ("monitoring", "prometheus", "security", "security-service", 8081),
+        ("monitoring", "prometheus", "app", "app-service", 8000),
         ("monitoring", "grafana", "monitoring", "prometheus", 9090),
         ("security", "bootstrap", "security", "security-db", 5432),
         ("security", "bootstrap", "app", "app-db", 5432),
@@ -539,8 +540,14 @@ def main():
                 {"protocol": "TCP", "port": 443}
             )
     write("40-network-policies.yaml", policies)
+    scrape_seconds = 5  # Half of the prototype's 10-second policy window.
+    # Grafana recommends a rate/increase range of at least four scrapes.
+    probe_window = f"{4 * scrape_seconds}s"
     prometheus = {
-        "global": {"scrape_interval": "5s", "evaluation_interval": "5s"},
+        "global": {
+            "scrape_interval": f"{scrape_seconds}s",
+            "evaluation_interval": f"{scrape_seconds}s",
+        },
         "rule_files": ["/etc/prometheus/alerts.yml"],
         "scrape_configs": [
             {
@@ -562,7 +569,13 @@ def main():
                         "regex": "8081",
                     },
                 ],
-            }
+            },
+            {
+                "job_name": "policy-probes",
+                "static_configs": [
+                    {"targets": ["app-service.app.svc.cluster.local:8000"]}
+                ],
+            },
         ],
     }
     alerts = {
@@ -606,26 +619,33 @@ def main():
             }
         ],
     }
+    def probe_increase(expected=None, observed=None):
+        labels = ",".join(
+            f'{name}="{value}"'
+            for name, value in (("expected", expected), ("observed", observed))
+            if value is not None
+        )
+        selector = "{" + labels + "}" if labels else ""
+        return f"sum(increase(egress_policy_probe_total{selector}[{probe_window}]))"
+
+    def correct_share(expected, observed):
+        # A zero denominator produces no point for this class in the chart.
+        return f"100 * {probe_increase(expected, observed)} / {probe_increase(expected)}"
+
     dashboard = {
         "uid": "ubi193",
-        "title": "UBI193 Egress",
+        "title": "УБИ.193 — эффективность защиты",
         "schemaVersion": 39,
         "version": 1,
-        "refresh": "5s",
+        "refresh": f"{scrape_seconds}s",
         "panels": [],
     }
     for i, (title, expr) in enumerate(
         [
-            ("Requests", "sum(rate(egress_requests_total[1m]))"),
-            (
-                "Denied by rule",
-                "sum by(rule)(increase(egress_blocked_total[1m]))",
-            ),
-            ("Reserved body bytes", "sum(rate(egress_bytes_total[1m]))"),
-            (
-                "Check p95",
-                "histogram_quantile(0.95,sum by(le)(rate(egress_check_seconds_bucket[1m])))",
-            ),
+            ("Штатная доставка, %", correct_share("allow", "delivered")),
+            ("Верные отказы, %", correct_share("deny", "blocked")),
+            ("Ошибочные решения", probe_increase("allow", "blocked") + " + " + probe_increase("deny", "delivered")),
+            ("Неопределенные ответы", probe_increase(observed="error")),
         ]
     ):
         dashboard["panels"].append(
@@ -641,6 +661,12 @@ def main():
                     "h": 8,
                 },
                 "targets": [{"refId": "A", "expr": expr}],
+                "fieldConfig": {
+                    "defaults": (
+                        {"unit": "percent", "min": 0, "max": 100} if i < 2 else {"min": 0}
+                    ),
+                    "overrides": [],
+                },
             }
         )
     (ROOT / "deploy" / "monitoring").mkdir(exist_ok=True)

@@ -1,6 +1,6 @@
 {
   "uid": "ubi193",
-  "title": "UBI193 Egress",
+  "title": "\u0423\u0411\u0418.193 \u2014 \u044d\u0444\u0444\u0435\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u044c \u0437\u0430\u0449\u0438\u0442\u044b",
   "schemaVersion": 39,
   "version": 1,
   "refresh": "5s",
@@ -8,7 +8,7 @@
     {
       "id": 1,
       "type": "timeseries",
-      "title": "Requests",
+      "title": "\u0428\u0442\u0430\u0442\u043d\u0430\u044f \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0430, %",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -22,14 +22,22 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(egress_requests_total[1m]))"
+          "expr": "100 * sum(increase(egress_policy_probe_total{expected=\"allow\",observed=\"delivered\"}[20s])) / sum(increase(egress_policy_probe_total{expected=\"allow\"}[20s]))"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      }
     },
     {
       "id": 2,
       "type": "timeseries",
-      "title": "Denied by rule",
+      "title": "\u0412\u0435\u0440\u043d\u044b\u0435 \u043e\u0442\u043a\u0430\u0437\u044b, %",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -43,14 +51,22 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by(rule)(increase(egress_blocked_total[1m]))"
+          "expr": "100 * sum(increase(egress_policy_probe_total{expected=\"deny\",observed=\"blocked\"}[20s])) / sum(increase(egress_policy_probe_total{expected=\"deny\"}[20s]))"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      }
     },
     {
       "id": 3,
       "type": "timeseries",
-      "title": "Reserved body bytes",
+      "title": "\u041e\u0448\u0438\u0431\u043e\u0447\u043d\u044b\u0435 \u0440\u0435\u0448\u0435\u043d\u0438\u044f",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -64,14 +80,20 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(egress_bytes_total[1m]))"
+          "expr": "sum(increase(egress_policy_probe_total{expected=\"allow\",observed=\"blocked\"}[20s])) + sum(increase(egress_policy_probe_total{expected=\"deny\",observed=\"delivered\"}[20s]))"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0
+        },
+        "overrides": []
+      }
     },
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Check p95",
+      "title": "\u041d\u0435\u043e\u043f\u0440\u0435\u0434\u0435\u043b\u0435\u043d\u043d\u044b\u0435 \u043e\u0442\u0432\u0435\u0442\u044b",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -85,9 +107,15 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95,sum by(le)(rate(egress_check_seconds_bucket[1m])))"
+          "expr": "sum(increase(egress_policy_probe_total{observed=\"error\"}[20s]))"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0
+        },
+        "overrides": []
+      }
     }
   ]
 }

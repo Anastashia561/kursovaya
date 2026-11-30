@@ -178,9 +178,12 @@ except (httpx.ConnectTimeout,httpx.ConnectError):
                     ):
                         break
                     time.sleep(1)
-                    targets = c.get(
-                        "http://127.0.0.1:19090/api/v1/targets"
-                    ).json()["data"]["activeTargets"]
+                    targets = [
+                        x for x in c.get(
+                            "http://127.0.0.1:19090/api/v1/targets"
+                        ).json()["data"]["activeTargets"]
+                        if x["labels"].get("job") == "security-pods"
+                    ]
                 check(
                     "both security replicas scraped",
                     len(targets) == 2

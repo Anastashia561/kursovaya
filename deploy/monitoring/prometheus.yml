@@ -19,3 +19,7 @@ scrape_configs:
     - __meta_kubernetes_pod_container_port_number
     action: keep
     regex: '8081'
+- job_name: policy-probes
+  static_configs:
+  - targets:
+    - app-service.app.svc.cluster.local:8000

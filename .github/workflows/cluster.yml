@@ -3,6 +3,11 @@ on:
   push:
     branches: [main, codex/chapter4-monitoring]
   workflow_dispatch:
+    inputs:
+      acceptance:
+        description: Record raw application responses for operator acceptance
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -23,6 +28,16 @@ jobs:
           minikube start -p ubi193 --driver=docker --cni=calico --cpus=2 --memory=4096 --kubernetes-version=v1.33.1
       - name: Deploy services databases TLS and monitoring
         run: python -m scripts.deploy --profile ubi193
+      - name: Record the deployed environment
+        run: |
+          mkdir -p test-results
+          {
+            docker --version
+            minikube version
+            kubectl config current-context
+            kubectl get nodes
+            kubectl get deployment,statefulset,job -A
+          } | tee test-results/cluster-environment.txt
       - name: Exercise all rules TLS roles events and network isolation
         run: python -m scripts.smoke --cluster
       - name: Install dashboard capture browser
@@ -31,6 +46,9 @@ jobs:
           python -m playwright install chromium
       - name: Record policy decisions and Grafana dashboard
         run: python -m scripts.observe --screenshot
+      - name: Record operator acceptance responses
+        if: inputs.acceptance == true
+        run: python -m scripts.acceptance
       - name: Collect diagnostics
         if: always()
         run: |

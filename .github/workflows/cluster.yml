@@ -1,7 +1,7 @@
 name: Kubernetes integration
 on:
   push:
-    branches: [main]
+    branches: [main, codex/chapter4-monitoring]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +25,12 @@ jobs:
         run: python -m scripts.deploy --profile ubi193
       - name: Exercise all rules TLS roles events and network isolation
         run: python -m scripts.smoke --cluster
+      - name: Install dashboard capture browser
+        run: |
+          python -m pip install playwright
+          python -m playwright install chromium
+      - name: Record policy decisions and Grafana dashboard
+        run: python -m scripts.observe --screenshot
       - name: Collect diagnostics
         if: always()
         run: |
